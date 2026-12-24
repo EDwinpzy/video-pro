@@ -4,7 +4,10 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.supervisorScope
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 
 /** One transient startup request must not strand the whole home screen on the retry UI. */
 internal suspend fun <T> retryStartupLoad(
@@ -59,4 +62,20 @@ internal suspend fun <T> preloadHomeTabs(
     if (firstFailure != null) throw firstFailure
     val cards = results.mapNotNull { it.getOrNull() }.flatten().distinct()
     loadArtwork(cards)
+}
+
+/** Backoff must not occupy a decode slot needed by another poster. */
+internal suspend fun <T> preloadStartupArtwork(
+    images: List<T>,
+    load: suspend (T) -> Boolean,
+) = coroutineScope {
+    val permits = Semaphore(4)
+    images.map { image ->
+        async {
+            retryStartupLoad(retryDelayMs = 500L) {
+                check(permits.withPermit { load(image) }) { "Artwork unavailable" }
+            }
+        }
+    }.awaitAll()
+    Unit
 }

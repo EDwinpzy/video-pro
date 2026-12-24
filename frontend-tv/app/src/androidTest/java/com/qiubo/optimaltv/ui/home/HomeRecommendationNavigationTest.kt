@@ -166,7 +166,8 @@ class HomeRecommendationNavigationTest {
                         }
                     }
                     item(key = "tail") {
-                        Spacer(Modifier.height(300.dp))
+                        // Leave enough scroll range to align the header on a 1080p viewport.
+                        Spacer(Modifier.fillParentMaxHeight())
                     }
                 }
                 InitialFocusEffect(firstCardFocus, "recommendation-card")

@@ -46,13 +46,7 @@ import com.qiubo.optimaltv.data.model.posterCandidatesFor
 import com.qiubo.optimaltv.ui.components.InitialFocusEffect
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.async
-import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
-import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.sync.Semaphore
-import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 
@@ -224,43 +218,24 @@ private fun failureDiagnostics(failure: Exception): String {
     }
 }
 
-/** Bounded decode waves, no card-count cap or timeout that silently admits partial content. */
-private suspend fun preloadAllHomeArtwork(
-    images: List<TvImagePreload>,
-    onProgress: (Int, Int) -> Unit = { _, _ -> },
-    requireAll: Boolean = true,
-) = coroutineScope {
-    val loader = Coil.imageLoader(Graph.appContext)
-    val display = Graph.appContext.resources.displayMetrics
-    val permits = Semaphore(4)
-    var completed = 0
-    onProgress(0, images.size)
-    images.map { image ->
-        async {
-            permits.withPermit {
-                val candidates = if (image.hero) listOf(image.url) else posterCandidatesFor(image.url)
-                var success = false
-                for (attempt in 0 until 2) {
-                    for (url in candidates) {
-                        val builder = if (image.hero) {
-                            TvImageRequestSpec.heroRequest(Graph.appContext, url, TvImageRequestSpec.heroSize(display.widthPixels))
-                        } else {
-                            TvImageRequestSpec.posterRequest(Graph.appContext, url, TvImageRequestSpec.posterSize(display.widthPixels))
-                        }
-                        val result = withContext(Dispatchers.IO) {
-                            loader.execute(builder.build())
-                        }
-                        if (result is SuccessResult && result.drawable.intrinsicWidth > 1 && result.drawable.intrinsicHeight > 1) {
-                            success = true
-                            break
-                        }
-                    }
-                    if (success || attempt == 1) break
-                    kotlinx.coroutines.delay(500L)
+private suspend fun preloadAllHomeArtwork(images: List<TvImagePreload>) {
+    val context = Graph.appContext
+    val loader = Coil.imageLoader(context)
+    val width = context.resources.displayMetrics.widthPixels
+    val heroSize = TvImageRequestSpec.heroSize(width)
+    val posterSize = TvImageRequestSpec.posterSize(width)
+    withContext(Dispatchers.IO) {
+        preloadStartupArtwork(images) { image ->
+            val candidates = if (image.hero) listOf(image.url) else posterCandidatesFor(image.url)
+            candidates.any { url ->
+                val builder = if (image.hero) {
+                    TvImageRequestSpec.heroRequest(context, url, heroSize)
+                } else {
+                    TvImageRequestSpec.posterRequest(context, url, posterSize)
                 }
-                if (requireAll) check(success) { "Artwork unavailable" }
-                onProgress(++completed, images.size)
+                val result = loader.execute(builder.build())
+                result is SuccessResult && result.drawable.intrinsicWidth > 1 && result.drawable.intrinsicHeight > 1
             }
         }
-    }.awaitAll()
+    }
 }

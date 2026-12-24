@@ -34,7 +34,7 @@ class PlayerEpisodeWidthTest {
         OtvNav.resetForTest()
     }
 
-    private fun verify(count: Int) {
+    private fun verify(count: Int, start: Int = 0) {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val settings = SettingsStore(context)
         val vm = PlayerViewModel("hhkan:11", 0,
@@ -43,27 +43,29 @@ class PlayerEpisodeWidthTest {
         var picked = -1
         Harness.scene = {
             OptimalTvTheme {
-                ClassicMorePanel(PlayerUiState(title = "选集等宽验证", epCount = count,
-                    meta = "电视剧 · $count 集", desc = "最后一行保留六列，所有选集按钮保持相同宽度。"),
-                    vm, onPickEpisode = { picked = it })
+                ClassicMorePanel(PlayerUiState(title = "选集等宽验证", epCount = count, epIndex = start,
+                    meta = "电视剧 · $count 集", desc = "所有选集按钮保持相同宽度。"),
+                    vm, onPickEpisode = { picked = it },
+                    skipSubmenuOpen = false, onSkipSubmenuOpenChange = {})
             }
         }
         rule.waitForIdle()
         fun episodeNode(index: Int) = rule.onNodeWithTag("player-sidebar-episode-$index")
 
-        val first = episodeNode(0).fetchSemanticsNode().boundsInRoot
-        for (episode in 1..count) {
+        val first = episodeNode(start).fetchSemanticsNode().boundsInRoot
+        var previousTop = first.top
+        for (episode in (start + 1)..count) {
             val bounds = episodeNode(episode - 1).assertIsDisplayed()
                 .fetchSemanticsNode().boundsInRoot
             assertEquals("episode $episode width", first.width, bounds.width, 1f)
-        }
-        val last = episodeNode(count - 1).fetchSemanticsNode().boundsInRoot
-        if (count % 6 == 1) {
-            assertEquals("last row starts in first column", first.left, last.left, 1f)
+            if (bounds.top > previousTop) {
+                assertEquals("new row starts in first column", first.left, bounds.left, 1f)
+                previousTop = bounds.top
+            }
         }
         episodeNode(count - 1).performClick()
         rule.runOnIdle { assertEquals(count - 1, picked) }
-        if (count % 6 == 1) {
+        if (previousTop > first.top) {
             InstrumentationRegistry.getInstrumentation().sendKeyDownUpSync(KeyEvent.KEYCODE_DPAD_UP)
             rule.waitForIdle()
         }
@@ -73,7 +75,8 @@ class PlayerEpisodeWidthTest {
         }
     }
 
-    @Test fun elevenEpisodesKeepSixColumnWidths() = verify(11)
+    @Test fun lastPageKeepsAbsoluteEpisodeIndices() = verify(131, start = 120)
+    @Test fun elevenEpisodesKeepEqualWidths() = verify(11)
     @Test fun sixteenEpisodesAreVisibleAndSelectable() = verify(16)
-    @Test fun nineteenEpisodesKeepSixColumnWidths() = verify(19)
+    @Test fun nineteenEpisodesKeepEqualWidths() = verify(19)
 }

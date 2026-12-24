@@ -7,7 +7,10 @@ import com.qiubo.optimaltv.data.db.AppDb
 import com.qiubo.optimaltv.data.model.LineInfo
 import com.qiubo.optimaltv.data.prefs.SettingsStore
 import com.qiubo.optimaltv.data.repo.VodRepository
-import com.qiubo.optimaltv.data.repo.SelectedSourceRefreshException
+import com.qiubo.optimaltv.auth.DongpianAuthException
+import com.qiubo.optimaltv.data.model.OfficialPlaybackBinding
+import com.qiubo.optimaltv.data.source.DongpianPlaybackProtocol
+import org.json.JSONObject
 import com.qiubo.optimaltv.ui.player.PlayerUiState
 import com.qiubo.optimaltv.ui.player.PlayerViewModel
 import com.qiubo.optimaltv.playback.EnginePlayState
@@ -21,63 +24,24 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.fail
 import org.junit.Before
 import org.junit.Test
-import java.net.InetAddress
-import java.net.ServerSocket
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
-import kotlin.concurrent.thread
 
-/** Real root VM coroutine + HTTP stale-reference refresh; no internet or real media required. */
+/** Real VM coroutine with a controlled alternate resolver; no internet or real media required. */
 class VodPrefetchFailureTest {
     private val instrumentation = InstrumentationRegistry.getInstrumentation()
     private val context = instrumentation.targetContext
-    private lateinit var server: ServerSocket
     private lateinit var db: AppDb
     private lateinit var settings: SettingsStore
-    private lateinit var originalBase: String
     private lateinit var vm: PlayerViewModel
     private lateinit var repo: VodRepository
     private val store = ViewModelStore()
-    private val deadRefreshed = CountDownLatch(1)
+    private val failedAttempt = CountDownLatch(1)
     private val nextResolved = CountDownLatch(1)
-    @Volatile private var serving = true
 
     @Before fun setUp() {
-        server = ServerSocket(0, 10, InetAddress.getByName("127.0.0.1"))
-        thread(isDaemon = true, name = "prefetch-fixture") {
-            while (serving) {
-                val socket = runCatching { server.accept() }.getOrNull() ?: break
-                socket.use {
-                    val reader = it.getInputStream().bufferedReader()
-                    val path = reader.readLine().orEmpty().split(' ').getOrNull(1).orEmpty()
-                    while (!reader.readLine().isNullOrEmpty()) { /* headers */ }
-                    val (status, body) = when {
-                        path.startsWith("/vod/detail/") -> {
-                            deadRefreshed.countDown()
-                            200 to """{"title":"fixture","sources":[]}"""
-                        }
-                        path.contains("good-line") -> {
-                            nextResolved.countDown()
-                            200 to """{"url":"https://example.com/fixture.m3u8"}"""
-                        }
-                        else -> 400 to """{"error":"播放线路不可用"}"""
-                    }
-                    val bytes = body.toByteArray(Charsets.UTF_8)
-                    val header =
-                        "HTTP/1.1 $status Fixture\r\n" +
-                            "Content-Type: application/json\r\n" +
-                            "Content-Length: ${bytes.size}\r\n" +
-                            "Connection: close\r\n\r\n"
-                    it.getOutputStream().write(header.toByteArray() + bytes)
-                }
-            }
-        }
         db = Room.inMemoryDatabaseBuilder(context, AppDb::class.java).build()
         settings = SettingsStore(context)
-        runBlocking {
-            originalBase = settings.current().hhkanBaseUrl
-            settings.setHhkanBase("http://127.0.0.1:${server.localPort}")
-        }
         repo = VodRepository(settings, OkHttpClient(), context)
         instrumentation.runOnMainSync {
             vm = PlayerViewModel("douban:fixture", 0, repo, db, settings, autoBoot = false)
@@ -99,17 +63,14 @@ class VodPrefetchFailureTest {
 
     @After fun tearDown() {
         instrumentation.runOnMainSync { store.clear() }
-        runBlocking { settings.setHhkanBase(originalBase) }
-        serving = false
-        server.close()
         db.close()
     }
 
     @Test fun unavailableAlternateCannotCrashCurrentPlaybackAndNextLineStillPrefetches() {
         instrumentation.runOnMainSync {
-            PlayerViewModel::class.java.getDeclaredMethod("prefetchLines").apply { isAccessible = true }.invoke(vm)
+            vm.prefetchLines(::resolveAlternate)
         }
-        assertTrue("stale alternate must exercise the real refresh failure", deadRefreshed.await(12, TimeUnit.SECONDS))
+        assertTrue("unavailable alternate must be attempted", failedAttempt.await(12, TimeUnit.SECONDS))
         assertTrue("failure must not abort the remaining optional prefetches", nextResolved.await(12, TimeUnit.SECONDS))
         instrumentation.runOnMainSync {
             assertEquals(0, vm.ui.value.activeLine)
@@ -121,19 +82,33 @@ class VodPrefetchFailureTest {
 
     @Test fun clearedSessionDoesNotContinuePrefetching() {
         instrumentation.runOnMainSync {
-            PlayerViewModel::class.java.getDeclaredMethod("prefetchLines").apply { isAccessible = true }.invoke(vm)
+            vm.prefetchLines(::resolveAlternate)
             store.clear()
         }
-        assertFalse("cancelled session must not resolve an alternate", deadRefreshed.await(4, TimeUnit.SECONDS))
+        assertFalse("cancelled session must not resolve an alternate", failedAttempt.await(4, TimeUnit.SECONDS))
         assertEquals(1L, nextResolved.count)
     }
 
-    @Test fun selectedSourceRefreshFailureStillReachesCaller() = runBlocking {
+    private suspend fun resolveAlternate(line: LineInfo) {
+        when (line.playRef) {
+            "fixture|dead-line|0" -> {
+                failedAttempt.countDown()
+                throw java.io.IOException("Unavailable alternate")
+            }
+            "fixture|good-line|0" -> nextResolved.countDown()
+        }
+    }
+
+    @Test fun selectedSourceFailureStillReachesCaller() = runBlocking {
+        val raw = JSONObject().put("id", "fixture").put("resolve_mode", "direct")
+            .put("url", "https://example.com/video.m3u8")
+        val missing = requireNotNull(DongpianPlaybackProtocol.parseLine(raw, 0)).copy(url = "")
+        val binding = OfficialPlaybackBinding("fixture", 0, 1, "movie", missing)
         try {
-            repo.resolvePlayUrl(LineInfo("douban:fixture", "unavailable alternate", "", "fixture|dead-line|0"))
-            fail("selected source errors must remain visible to the selected playback flow")
-        } catch (_: SelectedSourceRefreshException) {
-            assertEquals(0L, deadRefreshed.count)
+            repo.resolvePlayUrl(LineInfo("fixture", "missing", "", official = binding))
+            fail("Selected source failures must remain visible")
+        } catch (failure: DongpianAuthException) {
+            assertEquals("playback_line_url_missing", failure.wireCode)
         }
     }
 }
