@@ -1,5 +1,19 @@
 # Release Notes
 
+## 1.0.3 (Video Pro TV)
+
+- Move between Home recommendation sections without animated scrolling on
+  constrained TV devices, so the next D-pad press is not held by the previous
+  section transition.
+- Read only the 12 recent titles shown on Home and measure episode titles only
+  for the visible 60-episode page, avoiding work for hidden history and pages.
+- Release a startup artwork slot while a failed image waits to retry, while
+  still requiring all five category feeds and first-screen artwork before Home.
+- Recover the Dongpian login signing key when the service bundle renames its
+  minified variable, so detail, recommendation, and playback requests keep
+  working after the web bundle changes.
+- Build the `1.0.3` (`versionCode 13`) signed TV APK from `frontend-tv` only.
+
 ## 1.0.2 (Video Pro TV)
 
 - Keep D-pad focus moving through Home recommendation sections after rapid or
