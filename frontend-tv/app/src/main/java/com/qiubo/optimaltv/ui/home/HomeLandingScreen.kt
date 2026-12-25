@@ -55,7 +55,7 @@ internal fun HomeLandingScreen(nav: NavController) {
     val scale = rememberUiScale()
     val listState = rememberTvLazyListState()
     val catalog by Graph.repo.state.collectAsStateWithLifecycle()
-    val historyFlow = remember { Graph.db.vodDao().historyFlow(Int.MAX_VALUE) }
+    val historyFlow = remember { Graph.db.vodDao().historyFlow(RecentWatchPolicy.MAX_ITEMS) }
     val history by historyFlow.collectAsStateWithLifecycle(initialValue = emptyList())
     val recommendations by Graph.repo.homeRecommendationsFlow.collectAsStateWithLifecycle()
 
@@ -71,22 +71,21 @@ internal fun HomeLandingScreen(nav: NavController) {
         }
     val heroes = remember(homeItems) { HomeHeroPolicy.forHome(homeItems) }
 
+    // The DAO already returns unique titles in newest-first order.
+    val historyIds = remember(history) { history.mapTo(linkedSetOf()) { it.vodId } }
     val catalogById =
-        remember(catalog.catalog) {
-            catalog.catalog?.groups?.values
+        remember(catalog.catalog, historyIds) {
+            if (historyIds.isEmpty()) return@remember emptyMap()
+            catalog.catalog?.groups?.values?.asSequence()
                 ?.flatten()
+                ?.filter { it.id in historyIds }
                 ?.associateBy(VodItem::id)
                 .orEmpty()
         }
     val resolvedHistory = remember { mutableStateMapOf<String, VodItem>() }
-    LaunchedEffect(history.map { it.vodId }.take(RecentWatchPolicy.MAX_ITEMS), catalogById) {
-        val missing =
-            history.asSequence()
-                .map { it.vodId }
-                .distinct()
-                .filter { it !in catalogById && it !in resolvedHistory }
-                .take(RecentWatchPolicy.MAX_ITEMS)
-                .toList()
+    LaunchedEffect(historyIds, catalogById) {
+        resolvedHistory.keys.retainAll(historyIds)
+        val missing = historyIds.filter { it !in catalogById && it !in resolvedHistory }
         if (missing.isEmpty()) return@LaunchedEffect
         val permits = Semaphore(4)
         coroutineScope {
@@ -105,7 +104,7 @@ internal fun HomeLandingScreen(nav: NavController) {
         }
     }
     val recentEntries =
-        remember(history, catalogById, resolvedHistory.size) {
+        remember(history, catalogById, resolvedHistory.toMap()) {
             RecentWatchPolicy.build(history, catalogById, resolvedHistory)
         }
 

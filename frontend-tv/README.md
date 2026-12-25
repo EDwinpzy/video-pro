@@ -1,6 +1,6 @@
 # Video Pro TV frontend
 
-This is the authoritative TV application. Version `1.0.2` (`versionCode 12`)
+This is the authoritative TV application. Version `1.0.3` (`versionCode 13`)
 keeps the restored frontend's login, native-input, startup, focus, playback,
 caching, danmaku, and low-tier performance work while making the official
 Dongpian service the only data and playback backend.
@@ -110,6 +110,9 @@ work from `0.3.1`–`0.3.3`:
   engine switch on a slow first frame;
 - the low-tier `TvPerformanceProfile` image/request limits and focus-scale
   suppression;
+- immediate section scrolling on constrained devices, a 12-title Home history
+  query, visible-page episode measurement, and artwork retries that release
+  their decode slot while waiting;
 - TV focus-column clamping, focus restoration, and the constrained-device
   native-focus path;
 - the 12 s danmaku window, two-segment memory policy, and bounded retries;

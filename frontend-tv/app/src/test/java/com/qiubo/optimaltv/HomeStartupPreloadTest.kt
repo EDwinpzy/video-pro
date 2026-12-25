@@ -12,6 +12,51 @@ import org.junit.Test
 
 @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
 class HomeStartupPreloadTest {
+    @Test fun retryBackoffLetsQueuedArtworkStartBeforeTheRetry() = runTest {
+        val attempts = mutableListOf<Int>()
+        val job = launch {
+            preloadStartupArtwork((1..5).toList()) { image ->
+                attempts.add(image)
+                image == 5 || attempts.count { it == image } > 1
+            }
+        }
+        runCurrent()
+        assertTrue(5 in attempts)
+        assertFalse(job.isCompleted)
+        job.join()
+        assertEquals(1, attempts.count { it == 5 })
+        assertEquals(9, attempts.size)
+    }
+
+    @Test fun artworkCancellationStopsPendingRetries() = runTest {
+        var attempts = 0
+        val job = launch {
+            preloadStartupArtwork(listOf("poster")) {
+                attempts++
+                false
+            }
+        }
+        runCurrent()
+        job.cancel()
+        job.join()
+        assertEquals(1, attempts)
+    }
+
+    @Test fun permanentArtworkFailureBlocksEntry() = runTest {
+        var entered = false
+        var attempts = 0
+        try {
+            preloadStartupArtwork(listOf("poster")) {
+                attempts++
+                false
+            }
+            entered = true
+        } catch (_: IllegalStateException) {
+            assertEquals(2, attempts)
+        }
+        assertFalse(entered)
+    }
+
     @Test fun waitsForLastTabAndEveryArtworkBeforeEntry() = runTest {
         val slowTab = CompletableDeferred<Unit>()
         val artwork = CompletableDeferred<Unit>()

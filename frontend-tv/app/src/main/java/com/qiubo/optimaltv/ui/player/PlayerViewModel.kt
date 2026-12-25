@@ -718,7 +718,7 @@ class PlayerViewModel(
     /** 线路后台预解析（原版 O2：换线免等）。
      *  v1.10（2026-08-31 低端机优化）：旧版起播瞬间并发解析全部线路——低配 CPU 上
      *  与首段缓冲抢后端/抢带宽，起播反而更慢；改为起播 3s 后串行预解析（逐线 400ms 间隔）。 */
-    private fun prefetchLines() {
+    internal fun prefetchLines(resolve: suspend (LineInfo) -> Unit = { repo.resolvePlayUrl(it) }) {
         if (_ui.value.isLive) return   // 直播线路 url 已是 relay 现成地址，无需预解析
         prefetchJob?.cancel()
         val generation = sessionGen
@@ -728,7 +728,7 @@ class PlayerViewModel(
             lines.forEach { line ->
                 if (!isActive || generation != sessionGen) return@launch
                 if (line.playRef.isNotBlank() && line.url.isBlank()) {
-                    optionalPlaybackWork("备用线路预解析") { repo.resolvePlayUrl(line) }
+                    optionalPlaybackWork("备用线路预解析") { resolve(line) }
                     delay(400)
                 }
             }

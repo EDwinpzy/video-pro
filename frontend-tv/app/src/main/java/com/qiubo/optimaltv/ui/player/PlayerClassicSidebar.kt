@@ -248,15 +248,9 @@ internal fun ClassicMorePanel(
         remember(ui.epCount, episodePage) {
             SidebarEpisodePagePolicy.visibleRange(ui.epCount, episodePage).toList()
         }
-    val episodeChipLabels = remember(ui.epNames, ui.epCount) {
-        List(ui.epCount.coerceAtLeast(0)) { index ->
-            episodeEntryCustomName(index, ui.epNames.getOrNull(index))
-                ?: (index + 1).toString().padStart(2, '0')
-        }
-    }
     val textMeasurer = rememberTextMeasurer()
     val density = LocalDensity.current
-    val episodeCardLayouts = remember(episodeChipLabels, density, textMeasurer) {
+    val episodeCardLayouts = remember(pageEpisodes, ui.epNames, density, textMeasurer) {
         val chipStyle =
             TextStyle(
                 fontSize = 13.sp,
@@ -266,7 +260,9 @@ internal fun ClassicMorePanel(
         val horizontalPaddingPx =
             with(density) { (SidebarEpisodeChipHorizontalPadding * 2).roundToPx() }
         val minCardWidthPx = with(density) { SidebarEpisodeMinCardWidth.roundToPx() }
-        episodeChipLabels.mapIndexed { index, label ->
+        pageEpisodes.map { index ->
+            val label = episodeEntryCustomName(index, ui.epNames.getOrNull(index))
+                ?: (index + 1).toString().padStart(2, '0')
             val textWidthPx =
                 textMeasurer.measure(
                     text = AnnotatedString(label),
@@ -281,9 +277,9 @@ internal fun ClassicMorePanel(
             )
         }
     }
-    val episodeRows = remember(pageEpisodes, episodeCardLayouts, density) {
+    val episodeRows = remember(episodeCardLayouts, density) {
         SidebarEpisodeGridPolicy.packRows(
-            cards = pageEpisodes.map(episodeCardLayouts::get),
+            cards = episodeCardLayouts,
             availableWidthPx = with(density) { SidebarContentWidth.roundToPx() },
             spacingPx = with(density) { SidebarEpisodeChipSpacing.roundToPx() },
         )

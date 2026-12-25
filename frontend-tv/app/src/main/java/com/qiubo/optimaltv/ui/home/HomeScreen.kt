@@ -109,7 +109,12 @@ internal suspend fun focusHomeSection(
     targetIndex: Int,
     firstCardFocus: FocusRequester,
 ): Boolean {
-    listState.animateScrollToItem(homeSectionHeaderItemIndex(targetIndex))
+    val header = homeSectionHeaderItemIndex(targetIndex)
+    if (com.qiubo.optimaltv.TvPerformanceProfile.navigationMotionEnabled) {
+        listState.animateScrollToItem(header)
+    } else {
+        listState.scrollToItem(header)
+    }
     withFrameNanos { }
     // The S621 can spend longer than 16 display frames composing a poster strip
     // and decoding its first card. Giving up that early left the previous row's
