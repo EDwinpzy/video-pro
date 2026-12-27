@@ -1,8 +1,8 @@
 # Repository layout and release authority
 
 This page is the authoritative map for the whole repository. The current TV
-release is [`frontend-tv`](../frontend-tv), version `1.0.3`
-(`versionCode 13`), with package ID `com.dongpiandi.videopro`.
+release is [`frontend-tv`](../frontend-tv), version `1.1.1`
+(`versionCode 15`), with package ID `com.dongpiandi.videopro`.
 
 ## Release boundary
 
