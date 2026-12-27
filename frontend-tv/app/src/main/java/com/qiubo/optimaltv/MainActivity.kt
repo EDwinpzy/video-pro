@@ -371,7 +371,23 @@ private fun AppRoot(
                 }
             },
         ) {
-            composable(HOME_ROUTE) { VodScreen(nav) }
+            composable(HOME_ROUTE) {
+                com.qiubo.optimaltv.voice.ForegroundControlEffect { operation, argument ->
+                    when {
+                        operation != "tab" -> false
+                        argument == "favorite" -> {
+                            nav.navigate("me")
+                            true
+                        }
+                        argument != null && argument in HOME_CONTENT_TAB_KEYS -> {
+                            com.qiubo.optimaltv.ui.components.HomeTabState.select(argument)
+                            true
+                        }
+                        else -> false
+                    }
+                }
+                VodScreen(nav)
+            }
 
         composable("me") { FavoritesScreen(nav, session, onLogout) }
 

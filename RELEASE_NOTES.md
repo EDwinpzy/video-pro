@@ -1,5 +1,11 @@
 # Release Notes
 
+## 1.1.0 (Video Pro TV)
+
+- Use Global Voice Helper to search and open categories while Video Pro TV is in the foreground.
+- Control playback by voice, including episode selection, seeking, speed, danmaku, source, and aspect ratio.
+- Add or remove a title from favorites by voice on its details page.
+
 ## 1.0.3 (Video Pro TV)
 
 - Move between Home recommendation sections without animated scrolling on

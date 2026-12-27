@@ -19,6 +19,7 @@
 
     <!-- The dictation path loads the projector's installed iFlytek engine directly. -->
     <queries>
+        <package android:name="com.dongpiandi.voicehelper" />
         <package android:name="com.jmgo.ai.voice" />
         <package android:name="com.jmgo.hippo" />
     </queries>

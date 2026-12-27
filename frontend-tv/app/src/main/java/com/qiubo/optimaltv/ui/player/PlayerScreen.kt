@@ -144,6 +144,7 @@ fun PlayerScreen(nav: NavController, vodIdArg: String, epIndex: Int, resumeMs: L
         },
     )
     val ui by vm.ui.collectAsStateWithLifecycle()
+    com.qiubo.optimaltv.voice.ForegroundControlEffect(vm::applyForegroundVoiceControl)
     val switchFrame by vm.switchFrame.collectAsStateWithLifecycle()
     val shortDramaEpisodeKeys = remember(vodId) { ShortDramaEpisodeKeyHandler() }
     val catalogCategoryId = remember(vodId, ui.title, ui.sourceResolving) {

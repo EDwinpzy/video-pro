@@ -256,10 +256,14 @@ class DetailViewModel(private val vodId: String) : ViewModel() {
     }
 
     fun toggleFavorite() {
-        val item = _ui.value.item ?: return
-        val ownerId = currentAccountOwnerId() ?: return
+        setFavorite(!isFavorite.value)
+    }
+
+    internal fun setFavorite(favorite: Boolean): Boolean {
+        val item = _ui.value.item ?: return false
+        val ownerId = currentAccountOwnerId() ?: return false
+        if (isFavorite.value == favorite) return true
         viewModelScope.launch {
-            val favorite = !isFavorite.value
             if (item.detailRef.startsWith("dongpian:")) {
                 val synced = runCatching {
                     kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
@@ -285,6 +289,7 @@ class DetailViewModel(private val vodId: String) : ViewModel() {
                 }
             }
         }
+        return true
     }
 
     /** 从头看：清掉该影片全部集进度 */
