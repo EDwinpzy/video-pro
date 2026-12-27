@@ -3206,7 +3206,12 @@ class PlayerViewModel(
             firstFrameRendered = _ui.value.firstFrameRendered,
             playbackRequested = currentSessionAutoplay,
         )
-        if (pause) {
+        setPlaying(!pause)
+    }
+
+    private fun setPlaying(play: Boolean) {
+        if (!hasEngine()) return
+        if (!play) {
             playbackStartIntent.pause()
             currentSessionAutoplay = false
             clearFirstFrameWaitBudgets()
@@ -3220,6 +3225,69 @@ class PlayerViewModel(
             if (_ui.value.isLive) renewKick.trySend(Unit)
         }
         viewModelScope.launch { saveProgress(force = true) }
+    }
+
+    internal fun applyForegroundVoiceControl(operation: String, argument: String?): Boolean {
+        val state = _ui.value
+        when (operation) {
+            "play", "pause" -> {
+                if (!hasEngine()) return false
+                setPlaying(operation == "play")
+            }
+            "episode", "next", "previous" -> {
+                if (state.isLive || state.isMovie) return false
+                val episode = when (operation) {
+                    "next" -> state.epIndex + 1
+                    "previous" -> state.epIndex - 1
+                    else -> (argument?.toIntOrNull()?.takeIf { it > 0 } ?: return false) - 1
+                }
+                if (episode !in 0 until state.epCount) return false
+                switchEpisode(episode)
+            }
+            "episodes" -> {
+                if (state.isLive || state.isMovie) return false
+                setPanel(Panel.MORE)
+            }
+            "seek_absolute", "seek_relative", "restart", "skip_intro" -> {
+                if (!hasEngine() || state.isLive || state.durationMs <= 0) return false
+                val target = when (operation) {
+                    "restart" -> 0L
+                    "skip_intro" -> {
+                        val seconds = EffectiveSkipSegmentPolicy.introSeconds(
+                            smartSkipEnabled = state.smartSkipEnabled,
+                            preset = state.officialSkipPreset,
+                            manualSeconds = state.skipIntroSeconds,
+                        )
+                        (seconds * 1000L).takeIf { it > state.positionMs } ?: return false
+                    }
+                    else -> {
+                        val milliseconds = argument?.toLongOrNull()?.takeIf { it in -36_000_000L..36_000_000L }
+                            ?: return false
+                        if (operation == "seek_relative") state.positionMs + milliseconds else milliseconds
+                    }
+                }
+                seekTo(target.coerceIn(0, state.durationMs))
+            }
+            "speed" -> {
+                if (!hasEngine() || state.isLive) return false
+                val rate = argument?.toFloatOrNull()?.takeIf { it in SPEED_STEPS } ?: return false
+                setSpeed(rate)
+            }
+            "danmaku_on", "danmaku_off" -> {
+                if (state.isLive) return false
+                if (state.danmakuEnabled != (operation == "danmaku_on")) toggleDanmaku()
+            }
+            "source_next" -> {
+                if (state.lines.size < 2) return false
+                switchLine((state.activeLine + 1) % state.lines.size)
+            }
+            "reconnect" -> retry()
+            "aspect_cycle" -> cycleAspect()
+            "aspect_fill" -> setAspect(AspectMode.ZOOM.ordinal)
+            "aspect_original" -> setAspect(AspectMode.FIT.ordinal)
+            else -> return false
+        }
+        return true
     }
 
     fun seekBy(deltaMs: Long) {

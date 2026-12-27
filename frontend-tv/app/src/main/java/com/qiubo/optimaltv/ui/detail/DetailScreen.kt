@@ -76,6 +76,12 @@ fun DetailScreen(nav: NavController, vodIdArg: String) {
     )
     val ui by vm.ui.collectAsStateWithLifecycle()
     val fav by vm.isFavorite.collectAsStateWithLifecycle()
+    com.qiubo.optimaltv.voice.ForegroundControlEffect { operation, _ ->
+        when (operation) {
+            "favorite_on", "favorite_off" -> vm.setFavorite(operation == "favorite_on")
+            else -> false
+        }
+    }
     val douban by vm.douban.collectAsStateWithLifecycle()
     val s = rememberUiScale()
     // 返回落焦（需求 影视#6-2）：从播放页返回时回到离开前的按钮/选集格
