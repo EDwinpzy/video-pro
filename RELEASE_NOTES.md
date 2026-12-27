@@ -1,5 +1,13 @@
 # Release Notes
 
+## 1.1.1 (Video Pro TV)
+
+- Fix sign-in failing with "无法读取登录签名配置" after the Dongpian web bundle
+  moved its HMAC signing key and client headers into the `route-transport` chunk.
+- Discover the signing key from transport chunks first, then fall back to the
+  legacy `movie-card-runtime` chunk and a bounded set of module-preload scripts.
+- Build the `1.1.1` (`versionCode 15`) signed TV APK from `frontend-tv` only.
+
 ## 1.1.0 (Video Pro TV)
 
 - Use Global Voice Helper to search and open categories while Video Pro TV is in the foreground.

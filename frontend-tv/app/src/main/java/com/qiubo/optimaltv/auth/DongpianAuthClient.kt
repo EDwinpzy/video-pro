@@ -75,9 +75,13 @@ object DongpianAuthClient {
     private const val PROTOCOL_VERSION = "2026-07-05.library-v2.playback-v1"
     private const val MAX_BODY_BYTES = 4 * 1024 * 1024
     private const val SIGNING_KEY_TTL_MS = 10 * 60 * 1000L
+    private const val MAX_FALLBACK_SCRIPTS = 6
     private const val NETWORK_ERROR = "网络连接失败，请检查网络后重试。"
     private val accountPattern = Regex("^[a-z0-9][a-z0-9._@+-]{2,127}$", RegexOption.IGNORE_CASE)
     private val signingKeyPattern = Regex("""["']([0-9a-f]{64})["']""")
+    private val transportChunkPattern = Regex("""(?:\./|/assets/)([\w-]*transport[\w-]*\.js)""")
+    private val legacyRuntimePattern = Regex("""(?:\./|/assets/)(movie-card-runtime-[\w-]+\.js)""")
+    private val modulePreloadPattern = Regex("""href=["']/assets/([^"']+\.js)["']""")
     private const val SIGNING_HEADER = "x-ai-movie-signature"
 
     private val jsonMediaType = "application/json; charset=utf-8".toMediaType()
@@ -553,15 +557,48 @@ object DongpianAuthClient {
                 ?.getOrNull(1)
                 ?: throw DongpianAuthException("无法读取登录服务配置，请稍后重试。")
         val mainScript = getText(BASE_URL + mainPath, "signing_main")
-        val runtimeName =
-            Regex("""\./(movie-card-runtime-[\w-]+\.js)""")
-                .find(mainScript)
-                ?.groupValues
-                ?.getOrNull(1)
-        val runtimeScript = runtimeName?.let { getText("$BASE_URL/assets/$it", "signing_runtime") }
-        return extractSigningKey(runtimeScript, mainScript)
-            ?: throw DongpianAuthException("无法读取登录签名配置，请稍后重试。")
+        extractSigningKey(mainScript)?.let { return it }
+
+        for (group in signingCandidateGroups(home, mainScript, mainPath)) {
+            val groupScripts =
+                group.mapNotNull { path ->
+                    try {
+                        getText("$BASE_URL$path", "signing_chunk")
+                    } catch (failure: DongpianAuthException) {
+                        null
+                    }
+                }
+            extractSigningKey(*(groupScripts + mainScript).toTypedArray())?.let { return it }
+        }
+
+        throw DongpianAuthException("无法读取登录签名配置，请稍后重试。")
     }
+
+    internal fun signingCandidateGroups(
+        home: String,
+        mainScript: String,
+        mainPath: String,
+    ): List<List<String>> {
+        val seen = mutableSetOf(mainPath)
+        fun retainNew(paths: List<String>): List<String> = paths.filter { seen.add(it) }
+
+        val transport =
+            retainNew(chunkAssetPaths(transportChunkPattern, mainScript, home).distinct())
+        val legacy =
+            retainNew(chunkAssetPaths(legacyRuntimePattern, mainScript, home).distinct())
+        val preloads =
+            retainNew(chunkAssetPaths(modulePreloadPattern, home).distinct())
+                .take(MAX_FALLBACK_SCRIPTS)
+        return listOf(transport, legacy, preloads).filter { it.isNotEmpty() }
+    }
+
+    private fun chunkAssetPaths(
+        pattern: Regex,
+        vararg sources: String,
+    ): List<String> =
+        sources.flatMap { source ->
+            pattern.findAll(source).map { "/assets/${it.groupValues[1]}" }.toList()
+        }
 
     internal fun extractSigningKey(vararg scripts: String?): String? {
         val bundles = scripts.filterNotNull()

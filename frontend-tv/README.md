@@ -1,6 +1,6 @@
 # Video Pro TV frontend
 
-This is the authoritative TV application. Version `1.0.3` (`versionCode 13`)
+This is the authoritative TV application. Version `1.1.1` (`versionCode 15`)
 keeps the restored frontend's login, native-input, startup, focus, playback,
 caching, danmaku, and low-tier performance work while making the official
 Dongpian service the only data and playback backend.
